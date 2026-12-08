@@ -7,3 +7,12 @@ code/training/checkpoints/
 code/training/merged/
 wandb/
 .DS_Store
+
+# HealthChat-derived files written by code/tools/rebuild_healthchat_data.sh (not redistributed)
+data/HealthChat-11K_sharegpt/
+data/healthchat_rebuild/
+data/controller/
+data/training/patientlm/
+data/training/userlm/
+data/evaluation/sample_test.jsonl
+data/evaluation/userlm_style_prompts_test.jsonl

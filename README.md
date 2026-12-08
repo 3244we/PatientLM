@@ -44,7 +44,7 @@ The experiments used Python 3.11, PyTorch, Transformers, and VeRL. Create an env
 pip install -r requirements.txt
 ```
 
-Install a VeRL release compatible with the local PyTorch/CUDA environment. Hugging Face model identifiers in the configs may be replaced with local model directories. Scripts that call OpenAI models read credentials from the environment:
+Install a VeRL release compatible with the local PyTorch/CUDA environment. Hugging Face model identifiers in the configs may be replaced with local model directories. Some evaluation loaders read models with `local_files_only=True`, so download the models once (for example with `huggingface-cli download`) before running them. Scripts that call OpenAI models read credentials from the environment:
 
 ```bash
 export OPENAI_API_KEY=YOUR_KEY
@@ -108,10 +108,12 @@ python code/evaluation/scripts/run_patientlm_realtime_controller_openai_assistan
   --patientlm-model code/training/merged/patientlm \
   --controller-model Qwen/Qwen3.6-27B \
   --output results/patientlm_healthbench.jsonl \
-  --summary-output results/patientlm_healthbench.summary.json
+  --summary-output results/patientlm_healthbench.summary.json \
+  --limit -1 \
+  --budget-usd 100
 ```
 
-`--patient-devices`, `--controller-devices`, memory limits, turn limits, and API budget can be adjusted for the local hardware and account.
+`--limit -1` runs all 1,000 cases (the script's default is 100). `--budget-usd` stops the run once the estimated OpenAI cost reaches the cap (default 30). `--patient-devices`, `--controller-devices`, memory limits and turn limits can be adjusted for the local hardware.
 
 The matched UserLM-9B baseline uses the same cases and one-epoch schedule, with a high-level-intent prompt. Build its parquet from the UserLM intents and the PatientLM turns, then train:
 
@@ -158,9 +160,6 @@ python code/assistant_training/scripts/build_sft_dataset.py \
   --output data/assistant_training/teacher_sft.jsonl \
   --rejected-output data/assistant_training/teacher_rejected.jsonl \
   --doctor-system code/assistant_training/prompts/doctor_system.txt
-python code/assistant_training/scripts/prepare_distill_parquet_case_split.py \
-  --input data/assistant_training/teacher_sft.jsonl \
-  --output-dir data/assistant_training/teacher_generated_sft
 
 # PatientLM--teacher dialogues generated before optimization.
 python code/assistant_training/scripts/generate_patientlm_online_controller_distill.py \
@@ -192,20 +191,20 @@ python code/assistant_training/scripts/prepare_distill_parquet_case_split.py \
   --output-dir data/assistant_training/patientlm_online_sft
 ```
 
-Train a Qwen2.5-7B-Instruct assistant on four GPUs for four epochs. The config `qwen25_7b_medical_distill_verl_qwen35.yaml` uses right truncation, which is the teacher-generated setting. The two PatientLM-based regimes use left truncation. Select the epoch with the lowest validation loss. In the paper those checkpoints are epoch 2: step 58 for teacher-generated SFT, step 174 for PatientLM--teacher offline SFT, and step 184 for student-in-the-loop online SFT.
+All three regimes use one example per assistant turn, with the loss on that turn only, and left truncation. The two PatientLM corpora above are already in this format. For the teacher-generated baseline, `code/experiments/matched_teacher_sft/run_matched_teacher_sft.sh` expands the teacher dialogues to the same format, uses the same 950/50 case split, trains Qwen2.5-7B-Instruct on four GPUs for three epochs (steps 193, 386 and 579; 3.8M, 7.6M and 11.4M training tokens), and merges every epoch. The paper reports the best checkpoint (epoch 3) and lists all three in the appendix; see `code/experiments/matched_teacher_sft/README.md`.
 
 ```bash
-# Teacher-generated SFT (right truncation). Reported checkpoint: global_step_58.
-SFT_DATA=data/assistant_training/teacher_generated_sft
-TRUNCATION=right
+bash code/experiments/matched_teacher_sft/run_matched_teacher_sft.sh
+```
 
-# PatientLM--teacher offline SFT (left truncation). Reported checkpoint: global_step_174.
-# SFT_DATA=data/assistant_training/patientlm_teacher_offline_sft
-# TRUNCATION=left
+Train the two PatientLM-based assistants from Qwen2.5-7B-Instruct on four GPUs for four epochs and select the epoch with the lowest validation loss. In the paper this is epoch 2: step 174 for PatientLM--teacher offline SFT and step 184 for student-in-the-loop online SFT.
 
-# Student-in-the-loop online SFT (left truncation). Reported checkpoint: global_step_184.
+```bash
+# PatientLM--teacher offline SFT. Reported checkpoint: global_step_174.
+SFT_DATA=data/assistant_training/patientlm_teacher_offline_sft
+
+# Student-in-the-loop online SFT. Reported checkpoint: global_step_184.
 # SFT_DATA=data/assistant_training/patientlm_online_sft
-# TRUNCATION=left
 
 torchrun --nproc_per_node=4 --nnodes=1 --master_port=29751 \
   code/training/patientlm_sft_trainer.py \
@@ -213,13 +212,13 @@ torchrun --nproc_per_node=4 --nnodes=1 --master_port=29751 \
   --config-name qwen25_7b_medical_distill_verl_qwen35 \
   "data.train_files=${SFT_DATA}/train.parquet" \
   "data.val_files=${SFT_DATA}/val.parquet" \
-  "data.truncation=${TRUNCATION}" \
+  'data.truncation=left' \
   'trainer.total_epochs=4' \
   'trainer.n_gpus_per_node=4' \
   'trainer.logger=[console]'
 ```
 
-Merge the selected VeRL/FSDP checkpoint with `python -m verl.model_merger merge` as above, and pass the merged directory as `--assistant-model` to the HealthBench or KnowMT-Bench evaluation scripts.
+Merge the selected VeRL/FSDP checkpoint with `python -m verl.model_merger merge` as above. Evaluate each assistant on KnowMT-Bench with `bash code/experiments/matched_teacher_sft/run_knowmt_eval.sh LABEL MERGED_DIR`, then compute the table on the samples valid for all models with `code/experiments/matched_teacher_sft/run_tables_and_stats.sh`. For HealthBench, pass the merged directory as `--assistant-model` to the evaluation scripts.
 
 ## Other experiments
 
@@ -235,10 +234,23 @@ Merge the selected VeRL/FSDP checkpoint with `python -m verl.model_merger merge`
 | Original KnowMT protocol | `run_knowmt_assistant_benchmark.py --protocol original` | `code/benchmarks/KnowMT-Bench` |
 | Dialogue-level naturalness | `judge_real_vs_sim_dialogues.py`, `merge_real_vs_sim_judgments.py` | HealthBench inputs in `data/evaluation/` |
 | Cross-source generalization | `code/training/run_qwen35_cross_source_existing_splits.sh` | `data/training/patientlm/`, `data/training/cross_source/case_source.jsonl` |
+| PatientSim baseline (Table 1; appendix item-type DCS) | `code/experiments/baseline_patientsim/` | `data/evaluation/healthbench_sample.with_base_controller_prompt.jsonl`, rebuilt HealthChat `sample_test.jsonl` and UserLM-style prompts, RA/IA probes |
+| PatientsWithPersonality baseline (Table 1) | `code/experiments/baseline_pwp/` | same inputs as the PatientSim baseline |
+| Component ablation (table and single-item test) | `code/experiments/component_ablation/` | `data/evaluation/healthbench_sample.with_base_controller_prompt.jsonl`; merged PatientLM and UserLM-9B; main-table PatientLM/UserLM-9B trajectories and DCS |
+| Adaptivity of disclosure decisions and reactions | `code/experiments/adaptivity/` | HealthBench trajectories of PatientLM, UserLM-9B, the GPT-5.4 user and the ablation groups; `data/evaluation/healthbench_sample.jsonl` |
+| Cross-family patient model and controller (Llama-3.1 + Muse) | `code/experiments/cross_family/` | rebuilt HealthChat data; `data/evaluation/`; comparator DCS under both judges |
+| Controller action breakdown (precision/TPR/TNR) | `code/experiments/controller_breakdown/` | output of `code/data_generation/run_eval_controller_node_ctrl_full_4proc_8gpu.sh` |
+| Judge robustness (Muse-Glimmer-30B re-judging of DCS and IA) | `code/experiments/judge_robustness/` | the six simulators' HealthBench trajectories and IA generations; the Qwen3.6-27B DCS/IA judgments |
+| Judge self-preference | `code/experiments/judge_self_preference/` | Qwen3.6-27B and Muse-Glimmer-30B DCS item scores and IA judgments |
+| Teacher-generated SFT under matched budgets; assistant-training table | `code/experiments/matched_teacher_sft/` | `data/assistant_training/teacher_sft.jsonl`; merged offline (step 174) and online (step 184) assistants |
+| Position-debiased reference identification | `code/experiments/real_vs_sim_debiased/` | `judgments.jsonl` from `judge_real_vs_sim_dialogues.py` |
+| Faithfulness-controlled protocol comparison | `code/experiments/faithful_subset/` | interactive and original HealthBench outputs for GPT-5.4, Qwen3.6-27B, Qwen3.5-9B |
+| Structured-intent audit | `code/experiments/intent_audit/` | `data/evaluation/healthbench_sample.with_base_controller_prompt.jsonl`, `data/evaluation/sample_test.jsonl` (built by `code/tools/rebuild_healthchat_data.sh`); human annotations (not included) |
+| Item-type DCS, simulator behavior, progression figure | `code/experiments/paper_tables/` | closed-loop full-sim jsonl and `final_success.jsonl` from `judge_final_dialogue_success.py` |
 
 The converted 1,000 HealthBench cases and 201 medical KnowMT cases are already in `data/evaluation/`, including the controller prompts used for interaction. Interactive evaluation runs PatientLM against the assistant (`run_patientlm_realtime_controller_assistant_full_sim.py` for a local model, or `run_patientlm_realtime_controller_openai_assistant_full_sim.py` for GPT-5.4), aligns the simulated patient turns to the benchmark target with `extract_b_relevant_turns_qwen36.py`, and scores the aligned assistant responses with the source metric. HealthBench uses its rubric items; KnowMT uses factuality and hallucination. The original static or dynamic protocol is scored on the same cases, and `run_healthbench_protocol_paired_stats.py` or `run_knowmt_facthall_paired_stats.py` compares the two protocols.
 
-Running a script writes its outputs under `results/`. Those outputs are not included. Cross-source parquet splits are built at run time from the PatientLM training parquet and `case_source.jsonl`.
+Each directory under `code/experiments/` has a README with its commands, inputs and the paper numbers it reproduces. Running a script writes its outputs under `results/`. Those outputs are not included. Cross-source parquet splits are built at run time from the PatientLM training parquet and `case_source.jsonl`.
 
 The processed data originate from HealthChat, HealthBench, CommonsenseQA, Natural Questions, and KnowMT-Bench, as described in the paper. Their original licenses and terms continue to apply.
 

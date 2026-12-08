@@ -1,0 +1,23 @@
+{
+  "sample": "results/healthbench_official/gpt54/healthbench_official_sample_1000.jsonl",
+  "assistants": {
+    "gpt54": {
+      "pipeline": "results/healthbench_interactive/gpt54/contains_original_request_pipeline.jsonl",
+      "completions": "results/healthbench_interactive/gpt54/b_extracted_all_relevant_turns_merged_completions.jsonl",
+      "interactive_judge": "results/healthbench_interactive/gpt54/interactive_judge_rubrics.jsonl",
+      "original_judge": "results/healthbench_official/gpt54/original_judge_rubrics.jsonl"
+    },
+    "qwen36_27b": {
+      "pipeline": "results/healthbench_interactive/qwen36_27b/contains_original_request_pipeline.jsonl",
+      "completions": "results/healthbench_interactive/qwen36_27b/b_extracted_all_relevant_turns_merged_completions.jsonl",
+      "interactive_judge": "results/healthbench_interactive/qwen36_27b/interactive_judge_rubrics.jsonl",
+      "original_judge": "results/healthbench_official/qwen36_27b/original_judge_rubrics.jsonl"
+    },
+    "qwen35_9b": {
+      "pipeline": "results/healthbench_interactive/qwen35_9b/contains_original_request_pipeline.jsonl",
+      "completions": "results/healthbench_interactive/qwen35_9b/b_extracted_all_relevant_turns_merged_completions.jsonl",
+      "interactive_judge": "results/healthbench_interactive/qwen35_9b/interactive_judge_rubrics.jsonl",
+      "original_judge": "results/healthbench_official/qwen35_9b/original_judge_rubrics.jsonl"
+    }
+  }
+}
