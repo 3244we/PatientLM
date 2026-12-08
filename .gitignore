@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.env
+results/*
+!results/README.md
+code/training/checkpoints/
+code/training/merged/
+wandb/
+.DS_Store

@@ -1,0 +1,99 @@
+hydra:
+  searchpath:
+    - pkg://verl.trainer.config
+
+defaults:
+  - sft_trainer_engine
+  - _self_
+
+model:
+  path: Qwen/Qwen3.5-9B
+  tokenizer_path: null
+  trust_remote_code: true
+  override_config:
+    attn_implementation: sdpa
+    attention_dropout: 0.0
+  enable_gradient_checkpointing: true
+  use_remove_padding: true
+  use_liger: false
+  lora_rank: 0
+
+engine:
+  use_torch_compile: false
+
+data:
+  train_files: ./data/training/userlm/train.parquet
+  val_files: ./data/training/userlm/val.parquet
+
+  train_batch_size: 32
+  micro_batch_size_per_gpu: 2
+  max_token_len_per_gpu: 8192
+  use_dynamic_bsz: true
+
+  pad_mode: no_padding
+  max_length: 4096
+  truncation: right
+
+  num_workers: 4
+  train_max_samples: -1
+  val_max_samples: -1
+
+  custom_cls:
+    path: ./code/training/userlm_dataset.py
+    name: UserLMDataset
+
+  messages_key: messages
+  tools_key: tools
+  enable_thinking_key: enable_thinking
+  enable_thinking_default: null
+  ignore_input_ids_mismatch: true
+  apply_chat_template_kwargs: {}
+  shuffle: false
+  seed: 42
+
+optim:
+  optimizer: AdamW
+  optimizer_impl: torch.optim
+  lr: 1e-5
+  lr_warmup_steps: 20
+  lr_warmup_steps_ratio: 0.0
+  lr_scheduler_type: cosine
+  min_lr_ratio: 0.1
+  weight_decay: 0.05
+  clip_grad: 1.0
+  betas: [0.9, 0.999]
+
+patientlm:
+  user_loss_weight: 1.0
+
+checkpoint:
+  _target_: verl.trainer.config.CheckpointConfig
+  save_contents: ["model", "optimizer", "extra"]
+  load_contents: ["model", "optimizer", "extra"]
+  mbridge_config: {}
+
+trainer:
+  default_local_dir: ./code/training/checkpoints/${trainer.project_name}/${trainer.experiment_name}
+  default_hdfs_dir: null
+
+  project_name: PatientLM
+  experiment_name: UserLM-Qwen3.5-9B-system-prompt-only-v1-8gpu
+
+  total_epochs: 1
+  total_training_steps: null
+
+  save_freq: after_each_epoch
+  test_freq: 20
+  max_ckpt_to_keep: 3
+
+  logger: ["console"]
+  seed: 42
+
+  resume_mode: auto
+  resume_from_path: null
+
+  device: cuda
+  nnodes: 1
+  n_gpus_per_node: 8
+
+  profile_interval: [-1, -1]
