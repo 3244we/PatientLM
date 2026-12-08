@@ -154,7 +154,9 @@ def main() -> None:
         help="HealthChat metadata jsonl (default: raw_data/HealthChat-11K/)",
     )
     parser.add_argument("--wildchat-repo", default="allenai/WildChat-1M")
-    parser.add_argument("--lmsys-repo", default="AarushSah/lmsys-chat-1m")
+    # The official LMSYS-Chat-1M repository is gated: accept its license on Hugging Face and
+    # log in (`huggingface-cli login`) before running this script.
+    parser.add_argument("--lmsys-repo", default="lmsys/lmsys-chat-1m")
     parser.add_argument(
         "--wildchat-local-dir",
         default=os.path.join(_RAW_DATA_DIR, "WildChat-1M"),

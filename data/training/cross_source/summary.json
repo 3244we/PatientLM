@@ -1,0 +1,8 @@
+{
+  "rows": 10518,
+  "source_counts": {
+    "lmsys": 6516,
+    "wildchat": 4002
+  },
+  "note": "Parquet splits are built by code/training/prepare_data_by_source.py --from-parquet from data/training/patientlm and case_source.jsonl."
+}

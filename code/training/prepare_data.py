@@ -305,6 +305,13 @@ def main():
     )
     parser.add_argument("--val_ratio", type=float, default=0.25)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--split_ids",
+        default=None,
+        help="JSON file with 'train' and 'val' id lists (data/healthchat/splits.json). "
+        "When given, rows are assigned to the released splits in the released order "
+        "instead of a random split.",
+    )
     args = parser.parse_args()
 
     output_dir = Path(args.output_dir)
@@ -345,11 +352,22 @@ def main():
             print(f"    user: {t['user_text'][:60]}")
 
     # Train/validation split.
-    random.seed(args.seed)
-    random.shuffle(rows)
-    n_val = max(1, int(len(rows) * args.val_ratio))
-    val_rows = rows[:n_val]
-    train_rows = rows[n_val:]
+    if args.split_ids:
+        with open(args.split_ids, encoding="utf-8") as f:
+            split_ids = json.load(f)
+        by_id = {row["id"]: row for row in rows}
+        missing = {name: [i for i in split_ids[name] if i not in by_id] for name in ("train", "val")}
+        for name, ids in missing.items():
+            if ids:
+                print(f"  WARNING: {len(ids)} {name} ids have no processed row (first: {ids[0]})")
+        train_rows = [by_id[i] for i in split_ids["train"] if i in by_id]
+        val_rows = [by_id[i] for i in split_ids["val"] if i in by_id]
+    else:
+        random.seed(args.seed)
+        random.shuffle(rows)
+        n_val = max(1, int(len(rows) * args.val_ratio))
+        val_rows = rows[:n_val]
+        train_rows = rows[n_val:]
 
     train_df = pd.DataFrame(train_rows)
     val_df = pd.DataFrame(val_rows)

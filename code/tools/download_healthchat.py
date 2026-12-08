@@ -17,10 +17,12 @@ from huggingface_hub import hf_hub_download
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(_SCRIPT_DIR))
 _REPO_ID = "yahskapar/HealthChat-11K"
+# Revision used in the paper (v1.0.0 + v2.0.0 annotation files).
+_REVISION = "260a23b764a15437c9a983ecb7a9da1f7a6fe0b5"
 _DEFAULT_OUT_DIR = os.path.join(_PROJECT_ROOT, "raw_data", "HealthChat-11K")
 
 
-def download_healthchat(out_dir: str | None = None) -> str:
+def download_healthchat(out_dir: str | None = None, revision: str = _REVISION) -> str:
     out_dir = out_dir or _DEFAULT_OUT_DIR
     os.makedirs(out_dir, exist_ok=True)
 
@@ -29,7 +31,7 @@ def download_healthchat(out_dir: str | None = None) -> str:
     print(f"Output directory: {out_dir}")
     print("-" * 60)
 
-    dataset = load_dataset(_REPO_ID, split="train")
+    dataset = load_dataset(_REPO_ID, split="train", revision=revision)
 
     print("Dataset loaded.")
     print(f"Samples: {len(dataset)}")
@@ -91,5 +93,10 @@ if __name__ == "__main__":
         default=_DEFAULT_OUT_DIR,
         help=f"Output directory (default: {_DEFAULT_OUT_DIR})",
     )
+    ap.add_argument(
+        "--revision",
+        default=_REVISION,
+        help="Dataset revision (default: the revision used in the paper)",
+    )
     args = ap.parse_args()
-    download_healthchat(out_dir=args.out_dir)
+    download_healthchat(out_dir=args.out_dir, revision=args.revision)
