@@ -6,7 +6,7 @@ Junhao Chen, Bowen Wang<sup>&dagger;</sup>, Dianxing Shi, Yuta Nakashima
 
 The University of Osaka &nbsp; <sup>&dagger;</sup>Corresponding author
 
-<a href="https://arxiv.org/abs/XXXX.XXXXX"><img src="https://img.shields.io/badge/arXiv-XXXX.XXXXX-b31b1b.svg" alt="arXiv"></a>
+<a href="https://arxiv.org/abs/2612.12583"><img src="https://img.shields.io/badge/arXiv-2612.12583-b31b1b.svg" alt="arXiv"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/code-MIT-blue.svg" alt="Code license"></a>
 
 </div>
@@ -265,7 +265,7 @@ remain under their original licenses.
 @article{chen2026patientlm,
   title   = {PatientLM: Controllable Patient Simulation for Interactive Medical Evaluation and Training},
   author  = {Chen, Junhao and Wang, Bowen and Shi, Dianxing and Nakashima, Yuta},
-  journal = {arXiv preprint arXiv:XXXX.XXXXX},
+  journal = {arXiv preprint arXiv:2612.12583},
   year    = {2026}
 }
 ```
